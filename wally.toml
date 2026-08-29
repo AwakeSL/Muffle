@@ -1,0 +1,8 @@
+[package]
+name = "awakesl/muffle"
+description = "Audio, including who is told a sound exists. Occlusion and space probing, per-listener delivery, voice budget and the audio graph. The game supplies the rules -- how far a noise carries, what a listener can hear."
+version = "0.1.0"
+license = "MIT"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+include = ["src", "src/**", "default.project.json", "wally.toml", "README.md", "LICENSE"]

@@ -1,0 +1,11 @@
+{
+  "name": "muffle-test",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Muffle": { "$path": "src" },
+      "Tests": { "$path": "test" }
+    }
+  }
+}
