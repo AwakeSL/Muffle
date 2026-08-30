@@ -1,55 +1,72 @@
-# Muffle
+# muffle
 
-Audio — **including who is told a sound exists.** Occlusion and space probing, per-listener
-delivery, the voice budget, the audio graph. The game supplies the rules.
+**Sound: occlusion, space, mixing, a voice budget — and who is told a sound exists.**
 
-## Why this is not the VFX package
+You author modifiers and compose them into chains. Muffle runs a chain per source per listener,
+using probes you supply, and tells you what each listener should hear, which sources got a voice, and
+which listeners need to be *told* the sound happened at all.
 
-Lantern draws things a client **already knows about**. Muffle decides what a client is **told
-exists**, which is simulation rather than presentation. The distinction is easy to state and easy to
-lose:
+```lua
+local Muffle = require(path.to.Muffle)
+local Graph = require(path.to.Muffle.Graph)
 
-> *"a sound is presentation for whoever it reaches, but WHO it reaches is simulation."*
+local muffle = Muffle.new({ voices = 24 })
 
-So Lantern is client-only and Muffle straddles the wire. What they share is a pool, a ceiling and a
-handle — plumbing. What Muffle needs beyond that, a VFX runtime has no use for: a listener model,
-occlusion caching, space estimation, buses and ducking, a voice budget.
+-- Probes are yours. Muffle ships none: what counts as blocked is your rule.
+muffle:probe("distance", function(source, listener)
+    return (source.position - listener.position).Magnitude
+end)
+muffle:probe("blocked", function(source, listener, world)
+    return world:castCount(source.position, listener.position)
+end)
 
-## The requirement that shapes it: two dials, not one
+muffle:modifier("falloff", function(sound, facts)
+    sound.volume *= 1 / (1 + facts.distance / 40)
+end)
+muffle:modifier("occlusion", function(sound, facts)
+    if facts.blocked > 0 then
+        sound.lowpass = math.min(sound.lowpass, 2000 / facts.blocked)
+        sound.volume *= math.max(0, 1 - facts.blocked * 0.35)
+    end
+end)
 
-If audio is derived from the mirrors a client already holds, then *what you can see* and *what you
-can hear* become **one decision**. A server that wants to withhold a position and an appearance
-while still letting the noise through cannot express it.
+muffle:chain("world", { "falloff", "occlusion" })
+muffle:chain("ui", {})                         -- heard flat, by the actor only
 
-That is a lost degree of freedom, not a bug — and it is the requirement: **Muffle's input cannot be
-the visual replication set.**
+for _, row in muffle:resolve(sources, listener, world) do
+    if row.voiced then
+        local voice = Graph.voice(workspace)   -- player -> fader -> filter -> emitter
+        Graph.apply(voice, row)
+    end
+end
 
-## Two delivery modes
+-- Who can work it out from what they already hold, and who has to be told?
+local derived, deliver = muffle:audienceFor(source, listeners, canDerive, mayBeTold)
+```
 
-|  | derived | delivered |
-|---|---|---|
-| decides | the client, from state it holds | the server, per listener |
-| bandwidth | zero | one message per hearer |
-| can voice | only what the held state implies | anything |
+- **Order in a chain is the declaration** — occlusion after falloff and falloff after occlusion are
+  different sounds, so a chain is a list and never a set.
+- **Audible and voiced are different answers** — sixty things can be audible while forty can play,
+  and a source that is audible but unvoiced is reported as exactly that. A budget reporting "not
+  audible" would make a mixing decision look like a perception one.
+- **The rank is yours** — Muffle knows what a chain cost, not what matters. It sorts loudest-first
+  until you pass something better.
+- **Probes run once per source-listener pair**, not once per modifier that asks.
+- **`audienceFor` keeps two dials** — whether a listener can derive the sound from state it already
+  holds, and whether it may be told, are separate questions. Deriving audio from a visual replication
+  set collapses them into one and you can no longer hide a position while letting the noise through.
+- **`Graph` builds the wired audio graph** — `AudioPlayer` → fader → filter → `AudioEmitter`, and the
+  listener end, because audio that never reaches an `AudioDeviceOutput` is inaudible rather than
+  quiet.
 
-⚑ **Open, and the game's call: is a noise broadcast and filtered by the listener, or culled before
-it leaves the server?** Whatever the answer, the invariant is that **audio must never widen what a
-client knows.**
+`docs/Spec.md` is the build spec the implementation is held to.
 
-## The hard parts
+## Install
 
-- **Occlusion and space** — raycasting around the listener, and caching it, because you cannot cast
-  per source per frame.
-- **The voice budget** — which forty of the sixty audible things get a voice.
-- **State modifiers** — underwater, indoors, ducking under combat.
-- **Roblox's audio graph** — `AudioEmitter`, `AudioListener`, `AudioReverb`, `AudioEqualizer`. This
-  is where the modifiers and the filtering actually live, and it is dense enough that a game should
-  not be learning it twice.
-
-## What the game keeps
-
-How far a noise carries, what a listener can hear, what a perception stat buys, and design calls
-like a flat floor for ordinary conversation. Rules, not mechanism.
+```toml
+[dependencies]
+Muffle = "awakesl/muffle@0.1.0"
+```
 
 ## Development
 
