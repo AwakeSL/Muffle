@@ -51,7 +51,9 @@ client knows.**
 How far a noise carries, what a listener can hear, what a perception stat buys, and design calls
 like a flat floor for ordinary conversation. Rules, not mechanism.
 
-## Built standalone
+## Development
 
-Written against its own harness and adopted second. Moving a game's code into a package
-carries that game's assumptions with it, so nothing here was lifted from one.
+```
+lune run scripts/headless      # the suite
+selene src test scripts        # lint
+```
